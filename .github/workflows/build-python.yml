@@ -107,7 +107,7 @@ jobs:
           ln -srf "${{ steps.vars.outputs.archive_base }}/bin/python${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}/bin/python"
           ln -srf "${{ steps.vars.outputs.archive_base }}/bin/pip${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}/bin/pip"
 
-          if [ "${{ steps.vars.outputs.minor_num }}" -ge 14 ]; then
+          if [ -d src/Lib/compression/zstd ]; then
             "${{ steps.vars.outputs.archive_base }}/bin/python${{ steps.vars.outputs.minor }}" -c 'import compression.zstd'
           fi
 
@@ -142,7 +142,7 @@ jobs:
           ln -srf "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/python${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/python"
           ln -srf "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/pip${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/pip"
 
-          if [ "${{ steps.vars.outputs.minor_num }}" -ge 14 ]; then
+          if [ -d src/Lib/compression/zstd ]; then
             "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/python${{ steps.vars.outputs.minor }}" -c 'import compression.zstd'
           fi
 
