@@ -47,6 +47,7 @@ jobs:
             libreadline-dev \
             libsqlite3-dev \
             libssl-dev \
+            libzstd-dev \
             make \
             pkg-config \
             tk-dev \
@@ -106,6 +107,10 @@ jobs:
           ln -srf "${{ steps.vars.outputs.archive_base }}/bin/python${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}/bin/python"
           ln -srf "${{ steps.vars.outputs.archive_base }}/bin/pip${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}/bin/pip"
 
+          if [ "${{ steps.vars.outputs.minor_num }}" -ge 14 ]; then
+            "${{ steps.vars.outputs.archive_base }}/bin/python${{ steps.vars.outputs.minor }}" -c 'import compression.zstd'
+          fi
+
           sed -e "s|{{__VERSION_FULL__}}|${{ steps.vars.outputs.normalised }}|g" \
               -e "s|{{__ARCH__}}|riscv64|g" \
               installers/nix-setup-template.sh > "${{ steps.vars.outputs.archive_base }}/setup.sh"
@@ -136,6 +141,10 @@ jobs:
           grep -qx "#!${prefix}/bin/python${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/pip${{ steps.vars.outputs.minor }}"
           ln -srf "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/python${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/python"
           ln -srf "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/pip${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/pip"
+
+          if [ "${{ steps.vars.outputs.minor_num }}" -ge 14 ]; then
+            "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/python${{ steps.vars.outputs.minor }}" -c 'import compression.zstd'
+          fi
 
           sed -e "s|{{__VERSION_FULL__}}|${{ steps.vars.outputs.normalised }}|g" \
               -e "s|{{__ARCH__}}|riscv64-freethreaded|g" \
