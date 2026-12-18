@@ -5,7 +5,9 @@ Reads `GH_TOKEN` and `GITHUB_REPOSITORY` from the environment and paginates
 through every release on the repo. Each release is expected to have a tag of
 the form ``<normalised-version>-<run_id>`` (e.g. ``3.15.0-alpha.7-22913288817``).
 For each distinct version the release with the largest ``run_id`` wins, and an
-entry is emitted in the manifest with its assets.
+entry is emitted in the manifest with its assets. A release holds one tarball
+per Ubuntu platform version (e.g. ``linux-24.04`` and ``linux-26.04``) and
+variant; ``platform_version`` is parsed from each asset filename.
 
 Output matches the schema used by actions/python-versions.
 """

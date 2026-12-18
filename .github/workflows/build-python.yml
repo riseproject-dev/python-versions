@@ -9,165 +9,121 @@ on:
         type: string
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 defaults:
   run:
     shell: bash --noprofile --norc -euxo pipefail {0}
 
 jobs:
+  prepare:
+    name: Prepare ${{ inputs.cpython_tag }}
+    runs-on: ubuntu-latest
+    outputs:
+      normalised: ${{ steps.vars.outputs.normalised }}
+      matrix: ${{ steps.vars.outputs.matrix }}
+    steps:
+      - name: Compute normalised version and build matrix
+        id: vars
+        env:
+          CPYTHON_TAG: ${{ inputs.cpython_tag }}
+        run: |
+          tag="${CPYTHON_TAG#v}"
+          normalised="$(echo "$tag" | sed -E 's/a([0-9]+)$/-alpha.\1/; s/b([0-9]+)$/-beta.\1/; s/rc([0-9]+)$/-rc.\1/')"
+          minor_num="$(echo "$normalised" | cut -d. -f2)"
+
+          # 24.04: native on the riscv64 runner.
+          # 26.04: QEMU-emulated ubuntu:26.04 riscv64 container on ubuntu-latest, Python 3.11+ only.
+          platforms='[{"platform_version":"24.04","runner":"ubuntu-24.04-riscv","container":"ubuntu:24.04","emulated":false}]'
+          if [ "${minor_num}" -ge 11 ]; then
+            platforms="$(jq -c '. + [{"platform_version":"26.04","runner":"ubuntu-latest","container":"","emulated":true}]' <<<"$platforms")"
+          fi
+
+          variants='["default"]'
+          if [ "${minor_num}" -ge 13 ]; then
+            variants='["default","freethreaded"]'
+          fi
+
+          matrix="$(jq -cn --argjson p "$platforms" --argjson v "$variants" '[$p[] as $p | $v[] as $v | $p + {variant: $v}]')"
+
+          echo "normalised=${normalised}" >> "$GITHUB_OUTPUT"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+          echo "Normalised version: ${normalised}"
+          jq . <<<"$matrix"
+
   build:
-    name: Build Python ${{ inputs.cpython_tag }}
-    runs-on: ubuntu-24.04-riscv
-    container:
-      image: ubuntu:24.04
+    name: Build ${{ inputs.cpython_tag }} (${{ matrix.platform_version }}, ${{ matrix.variant }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 360
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      CPYTHON_TAG: ${{ inputs.cpython_tag }}
+      PLATFORM_VERSION: ${{ matrix.platform_version }}
+      VARIANT: ${{ matrix.variant }}
     steps:
       - name: Checkout this repo
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
-      - name: Install build dependencies
+      - name: Build (native)
+        if: ${{ !matrix.emulated }}
+        run: bash .github/scripts/build-python.sh
+
+      - name: Set up QEMU
+        if: ${{ matrix.emulated }}
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: riscv64
+
+      - name: Build (QEMU, ubuntu:${{ matrix.platform_version }})
+        if: ${{ matrix.emulated }}
         run: |
-          apt-get update -qq
-          apt-get install -qq -y --no-install-recommends \
-            build-essential \
-            ca-certificates \
-            g++-14 \
-            gh \
-            gcc-14 \
-            git \
-            libbz2-dev \
-            libexpat1-dev \
-            libffi-dev \
-            libgdbm-dev \
-            liblzma-dev \
-            libncursesw5-dev \
-            libreadline-dev \
-            libsqlite3-dev \
-            libssl-dev \
-            libzstd-dev \
-            make \
-            pkg-config \
-            tk-dev \
-            uuid-dev \
-            wget \
-            xz-utils \
-            zlib1g-dev
+          docker run --rm --platform linux/riscv64 \
+            -v "$PWD:/w" -w /w \
+            -e CPYTHON_TAG -e PLATFORM_VERSION -e VARIANT \
+            "ubuntu:${PLATFORM_VERSION}" \
+            bash .github/scripts/build-python.sh
 
-          # Make sure Python is built with gcc 14
-          echo "CC=gcc-14" >> $GITHUB_ENV
-          echo "CXX=g++-14" >> $GITHUB_ENV
+      - name: Upload tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-${{ needs.prepare.outputs.normalised }}-linux-${{ matrix.platform_version }}-${{ matrix.variant }}
+          path: output/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
 
-      - name: Compute normalised version
-        id: vars
-        run: |
-          # Make sure tag starts by v*
-          tag="${{ inputs.cpython_tag }}"
-          tag="${tag#v}"
-          tag="v${tag}"
-          # Strip leading v, expand a/b/rc suffixes
-          normalised="${tag#v}"
-          normalised="$(echo "$normalised" | sed -E 's/a([0-9]+)$/-alpha.\1/; s/b([0-9]+)$/-beta.\1/; s/rc([0-9]+)$/-rc.\1/')"
-          # X.Y
-          minor_num="$(echo "$normalised" | cut -d. -f2)"
-          minor="3.${minor_num}"
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "normalised=${normalised}" >> "$GITHUB_OUTPUT"
-          echo "minor=${minor}" >> "$GITHUB_OUTPUT"
-          echo "minor_num=${minor_num}" >> "$GITHUB_OUTPUT"
-          echo "archive_base=python-${normalised}-linux-24.04-riscv64" >> "$GITHUB_OUTPUT"
-          echo "Normalised version: ${normalised}"
-          echo "Python X.Y: ${minor}"
-          if [ "${minor_num}" -ge 13 ]; then
-            echo "freethreaded=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Checkout CPython
-        run: git clone --depth 1 --branch "${{ steps.vars.outputs.tag }}" https://github.com/python/cpython.git src
-
-      - name: Build standard CPython
-        run: |
-          # Prefix must match the final toolcache path: ensurepip shebangs, python-config,
-          # pkgconfig and _sysconfigdata all embed it. Install straight into it:
-          # pip's distlib only emits the versioned python3.X shebang if that file exists.
-          prefix="/opt/hostedtoolcache/Python/${{ steps.vars.outputs.normalised }}/riscv64"
-
-          mkdir -p output
-          pushd src
-          LDFLAGS="-Wl,-rpath=${prefix}/lib" ./configure --prefix="${prefix}" --with-ensurepip=install --enable-shared
-          make -j"$(nproc)" 2>&1 | tee ../build_output.txt
-          make install
-          popd
-
-          mkdir -p "${{ steps.vars.outputs.archive_base }}"
-          cp -a "${prefix}/." "${{ steps.vars.outputs.archive_base }}/"
-          grep -qx "#!${prefix}/bin/python${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}/bin/pip${{ steps.vars.outputs.minor }}"
-          ln -srf "${{ steps.vars.outputs.archive_base }}/bin/python${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}/bin/python"
-          ln -srf "${{ steps.vars.outputs.archive_base }}/bin/pip${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}/bin/pip"
-
-          if [ -d src/Lib/compression/zstd ]; then
-            "${{ steps.vars.outputs.archive_base }}/bin/python${{ steps.vars.outputs.minor }}" -c 'import compression.zstd'
-          fi
-
-          sed -e "s|{{__VERSION_FULL__}}|${{ steps.vars.outputs.normalised }}|g" \
-              -e "s|{{__ARCH__}}|riscv64|g" \
-              installers/nix-setup-template.sh > "${{ steps.vars.outputs.archive_base }}/setup.sh"
-
-          chmod +x "${{ steps.vars.outputs.archive_base }}/setup.sh"
-
-          mv build_output.txt "${{ steps.vars.outputs.archive_base }}/build_output.txt"
-
-          (cd "${{ steps.vars.outputs.archive_base }}" && find . \( -type f -o -type l \) | sed 's|^\./|/|') > "${{ steps.vars.outputs.archive_base }}/tools_structure.txt"
-
-          tar -czf "output/${{ steps.vars.outputs.archive_base }}.tar.gz" -C "${{ steps.vars.outputs.archive_base }}" .
-          rm -rf "${{ steps.vars.outputs.archive_base }}" "${prefix}"
-
-      - name: Build free-threaded CPython
-        if: ${{ steps.vars.outputs.freethreaded }}
-        run: |
-          prefix="/opt/hostedtoolcache/Python/${{ steps.vars.outputs.normalised }}/riscv64-freethreaded"
-
-          pushd src
-          git clean -fdx
-          LDFLAGS="-Wl,-rpath=${prefix}/lib" ./configure --prefix="${prefix}" --with-ensurepip=install --enable-shared --disable-gil
-          make -j"$(nproc)" 2>&1 | tee ../build_output.txt
-          make install
-          popd
-
-          mkdir -p "${{ steps.vars.outputs.archive_base }}-freethreaded"
-          cp -a "${prefix}/." "${{ steps.vars.outputs.archive_base }}-freethreaded/"
-          grep -qx "#!${prefix}/bin/python${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/pip${{ steps.vars.outputs.minor }}"
-          ln -srf "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/python${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/python"
-          ln -srf "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/pip${{ steps.vars.outputs.minor }}" "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/pip"
-
-          if [ -d src/Lib/compression/zstd ]; then
-            "${{ steps.vars.outputs.archive_base }}-freethreaded/bin/python${{ steps.vars.outputs.minor }}" -c 'import compression.zstd'
-          fi
-
-          sed -e "s|{{__VERSION_FULL__}}|${{ steps.vars.outputs.normalised }}|g" \
-              -e "s|{{__ARCH__}}|riscv64-freethreaded|g" \
-              installers/nix-setup-template.sh > "${{ steps.vars.outputs.archive_base }}-freethreaded/setup.sh"
-
-          chmod +x "${{ steps.vars.outputs.archive_base }}-freethreaded/setup.sh"
-
-          mv build_output.txt "${{ steps.vars.outputs.archive_base }}-freethreaded/build_output.txt"
-
-          (cd "${{ steps.vars.outputs.archive_base }}-freethreaded" && find . \( -type f -o -type l \) | sed 's|^\./|/|') > "${{ steps.vars.outputs.archive_base }}-freethreaded/tools_structure.txt"
-
-          tar -czf "output/${{ steps.vars.outputs.archive_base }}-freethreaded.tar.gz" -C "${{ steps.vars.outputs.archive_base }}-freethreaded" .
-          rm -rf "${{ steps.vars.outputs.archive_base }}-freethreaded" "${prefix}"
+  publish:
+    name: Publish ${{ needs.prepare.outputs.normalised }}
+    needs: [prepare, build]
+    # Only publish from the default branch; runs dispatched on other refs just build.
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      NORMALISED: ${{ needs.prepare.outputs.normalised }}
+    steps:
+      - name: Download tarballs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: output
+          merge-multiple: true
 
       - name: Print tarball hashes
         run: sha256sum output/*.tar.gz
 
       - name: Publish release
         run: |
-          TAG="${{ steps.vars.outputs.normalised }}-${GITHUB_RUN_ID}"
+          TAG="${NORMALISED}-${GITHUB_RUN_ID}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --title "${{ steps.vars.outputs.normalised }}" \
-            --notes "Python ${{ steps.vars.outputs.normalised }}" \
+            --title "${NORMALISED}" \
+            --notes "Python ${NORMALISED}" \
             ./output/*.tar.gz
 
       - name: Trigger manifest refresh

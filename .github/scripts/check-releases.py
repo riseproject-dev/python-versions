@@ -3,8 +3,9 @@
 
 Reads ``GH_TOKEN``, ``GITHUB_REPOSITORY``, ``MAX_PARALLELISM`` and ``DRY_RUN``
 from the environment. For each CPython ``v3.Y.Z[a|b|rc]N`` tag from 3.10
-onward, checks whether a matching release (tag ``<normalised>-<run_id>``)
-already exists here, and if not, dispatches the ``build-python.yml`` workflow.
+onward, checks whether the latest matching release (tag
+``<normalised>-<run_id>``) has a tarball for every required Ubuntu platform
+version, and if not, dispatches the ``build-python.yml`` workflow.
 Free-threaded is enabled automatically for minor >= 13.
 
 ``MAX_PARALLELISM`` is the number of build-python.yml runs to have in flight
@@ -37,6 +38,17 @@ PRE_SUBS = (
     (re.compile(r"rc([0-9]+)$"), r"-rc.\1"),
 )
 BUILD_WORKFLOW = "build-python.yml"
+RELEASE_TAG_RE = re.compile(r"^(?P<version>.+)-(?P<run_id>[0-9]+)$")
+
+
+def required_platforms(minor: int) -> tuple[str, ...]:
+    """Ubuntu platform versions built for a given 3.<minor>.
+
+    Must stay in sync with the matrix computed in build-python.yml.
+    """
+    if minor >= 11:
+        return ("24.04", "26.04")
+    return ("24.04",)
 
 # CPython tags we know don't build on riscv64. Skipped silently after the
 # release-existence check fails.
@@ -222,9 +234,20 @@ def main() -> int:
             candidates.append(tag)
     candidates.sort(key=version_sort_key, reverse=True)
 
-    # Existing release tags
+    # Asset names of the latest (highest run_id) release per version, the same
+    # release update-manifest.py picks.
     releases = gh_get_paginated(f"/repos/{repo}/releases", token)
-    existing_tags = {r.get("tag_name") or "" for r in releases}
+    latest: dict[str, tuple[int, set[str]]] = {}
+    for r in releases:
+        if r.get("draft"):
+            continue
+        m = RELEASE_TAG_RE.match(r.get("tag_name") or "")
+        if not m:
+            continue
+        run_id = int(m.group("run_id"))
+        prev = latest.get(m.group("version"))
+        if prev is None or run_id > prev[0]:
+            latest[m.group("version")] = (run_id, {a["name"] for a in r.get("assets") or []})
 
     # Decide what to dispatch
     to_dispatch: list[str] = []
@@ -235,8 +258,17 @@ def main() -> int:
         normalised = normalise(tag)
         log(f"Tag {tag} -> release {normalised}")
 
-        version_re = re.compile(rf"^{re.escape(normalised)}-[0-9]+$")
-        if any(version_re.match(t) for t in existing_tags):
+        if normalised in latest:
+            assets = latest[normalised][1]
+            missing = [
+                pv for pv in required_platforms(minor)
+                if f"python-{normalised}-linux-{pv}-riscv64.tar.gz" not in assets
+            ]
+        else:
+            missing = None
+        if missing:
+            log(f"  released, but missing platform(s): {', '.join(missing)}")
+        elif missing is not None:
             if force_rebuild:
                 log("  already released, force rebuilding anyway")
                 # fall through
