@@ -1,17 +1,37 @@
 # python-versions (riscv64)
 
-Prebuilt CPython binaries for `linux/riscv64`, published as GitHub Releases.
+[RISE](https://riseproject.dev) is a collaborative, industry-led initiative under the Linux Foundation
+that accelerates open-source software development for the RISC-V architecture.
+
+Prebuilt CPython binaries for `linux/riscv64`, published as GitHub Releases, following
+the same layout as [`actions/python-versions`](https://github.com/actions/python-versions)
+so downstream tooling (`actions/setup-python`, toolcache scripts) can consume
+them unchanged. Free-threaded (`--disable-gil`) variants are published as
+additional assets on the same release for CPython 3.13+.
 
 A scheduled workflow polls [`python/cpython`](https://github.com/python/cpython)
 for new version tags (stable plus `a`/`b`/`rc` prereleases from 3.10 onward) and
 dispatches a build on the GitHub-hosted `ubuntu-24.04-riscv` runner for every
 tag that does not yet have a release here.
 
-Tarball layout and naming follow
-[`actions/python-versions`](https://github.com/actions/python-versions) so
-downstream tooling (`actions/setup-python`, toolcache scripts) can consume
-them unchanged. Free-threaded (`--disable-gil`) variants are published as
-additional assets on the same release for CPython 3.13+.
+## Usage with `actions/setup-python`
+
+Since [v7.1.0](https://github.com/actions/setup-python/releases/tag/v7.1.0),
+`actions/setup-python` accepts a `mirror` input. Point it at this repository to
+install these RISC-V builds on any `linux/riscv64` runner:
+
+```yaml
+steps:
+- uses: actions/checkout@v7
+- uses: actions/setup-python@v7
+  with:
+    python-version: '3.12'
+    mirror: https://raw.githubusercontent.com/riseproject-dev/python-versions/refs/heads/main/
+- run: python my_script.py
+```
+
+On `ubuntu-24.04-riscv` runners, common versions (3.11–3.15, plus `3.14t` and
+`3.15t`) are already installed, so `mirror` is only needed for other versions.
 
 ## Release / asset naming
 
