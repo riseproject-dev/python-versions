@@ -1,5 +1,26 @@
 [
   {
+    "version": "3.16.0-alpha.3",
+    "stable": false,
+    "release_url": "https://github.com/riseproject-dev/python-versions/releases/tag/3.16.0-alpha.3-49732724246",
+    "files": [
+      {
+        "filename": "python-3.16.0-alpha.3-linux-24.04-riscv64-freethreaded.tar.gz",
+        "arch": "riscv64-freethreaded",
+        "platform": "linux",
+        "platform_version": "24.04",
+        "download_url": "https://github.com/riseproject-dev/python-versions/releases/download/3.16.0-alpha.3-49732724246/python-3.16.0-alpha.3-linux-24.04-riscv64-freethreaded.tar.gz"
+      },
+      {
+        "filename": "python-3.16.0-alpha.3-linux-24.04-riscv64.tar.gz",
+        "arch": "riscv64",
+        "platform": "linux",
+        "platform_version": "24.04",
+        "download_url": "https://github.com/riseproject-dev/python-versions/releases/download/3.16.0-alpha.3-49732724246/python-3.16.0-alpha.3-linux-24.04-riscv64.tar.gz"
+      }
+    ]
+  },
+  {
     "version": "3.16.0-alpha.2",
     "stable": false,
     "release_url": "https://github.com/riseproject-dev/python-versions/releases/tag/3.16.0-alpha.2-43031286808",
@@ -38,6 +59,27 @@
         "platform": "linux",
         "platform_version": "24.04",
         "download_url": "https://github.com/riseproject-dev/python-versions/releases/download/3.16.0-alpha.1-38556471857/python-3.16.0-alpha.1-linux-24.04-riscv64.tar.gz"
+      }
+    ]
+  },
+  {
+    "version": "3.15.3",
+    "stable": true,
+    "release_url": "https://github.com/riseproject-dev/python-versions/releases/tag/3.15.3-48242400589",
+    "files": [
+      {
+        "filename": "python-3.15.3-linux-24.04-riscv64-freethreaded.tar.gz",
+        "arch": "riscv64-freethreaded",
+        "platform": "linux",
+        "platform_version": "24.04",
+        "download_url": "https://github.com/riseproject-dev/python-versions/releases/download/3.15.3-48242400589/python-3.15.3-linux-24.04-riscv64-freethreaded.tar.gz"
+      },
+      {
+        "filename": "python-3.15.3-linux-24.04-riscv64.tar.gz",
+        "arch": "riscv64",
+        "platform": "linux",
+        "platform_version": "24.04",
+        "download_url": "https://github.com/riseproject-dev/python-versions/releases/download/3.15.3-48242400589/python-3.15.3-linux-24.04-riscv64.tar.gz"
       }
     ]
   },
@@ -416,6 +458,27 @@
         "platform": "linux",
         "platform_version": "24.04",
         "download_url": "https://github.com/riseproject-dev/python-versions/releases/download/3.15.0-alpha.1-47093014139/python-3.15.0-alpha.1-linux-24.04-riscv64.tar.gz"
+      }
+    ]
+  },
+  {
+    "version": "3.14.11",
+    "stable": true,
+    "release_url": "https://github.com/riseproject-dev/python-versions/releases/tag/3.14.11-48242400485",
+    "files": [
+      {
+        "filename": "python-3.14.11-linux-24.04-riscv64-freethreaded.tar.gz",
+        "arch": "riscv64-freethreaded",
+        "platform": "linux",
+        "platform_version": "24.04",
+        "download_url": "https://github.com/riseproject-dev/python-versions/releases/download/3.14.11-48242400485/python-3.14.11-linux-24.04-riscv64-freethreaded.tar.gz"
+      },
+      {
+        "filename": "python-3.14.11-linux-24.04-riscv64.tar.gz",
+        "arch": "riscv64",
+        "platform": "linux",
+        "platform_version": "24.04",
+        "download_url": "https://github.com/riseproject-dev/python-versions/releases/download/3.14.11-48242400485/python-3.14.11-linux-24.04-riscv64.tar.gz"
       }
     ]
   },
